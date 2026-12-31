@@ -50,7 +50,7 @@ def templates(path, mode, output):
     return bank,targets
 
 
-def frame(im, mode, bank, targets, threshold, labels):
+def frame(im, mode, bank, targets, threshold, labels, margin=0.):
     start = perf_counter()
     bottom = detect(im)
     tiles = classify(im,bottom,detect_table(im,bottom))
@@ -64,7 +64,7 @@ def frame(im, mode, bank, targets, threshold, labels):
         rows.append(dict(id=uid,**tile))
         patches.append(crop)
     mid = perf_counter()
-    decisions = predict(patches,mode,bank,targets,threshold)
+    decisions = predict(patches,mode,bank,targets,threshold,margin)
     end = perf_counter()
     supported = set(targets)
     stats = Counter(total=len(rows),prompts=len(tiles)-len(rows),matched=0,fallback=0,
@@ -131,7 +131,7 @@ def run(args):
     start = perf_counter()
     bank,targets = templates(args.train,mode,out)
     timing = dict(template_ms=round((perf_counter()-start)*1000,2),frames=[])
-    report = dict(model=args.model,threshold=args.threshold,templates=len(bank),images=[])
+    report = dict(model=args.model,margin=getattr(args,"margin",0.),threshold=args.threshold,templates=len(bank),images=[])
     total = Counter()
     panels = []
     states = []
@@ -144,7 +144,7 @@ def run(args):
     for index,(name,file) in enumerate(inputs(args.source),1):
         with Image.open(file) as raw:
             im = ImageOps.exif_transpose(raw).convert('RGB')
-        rows,patches,stats,times = frame(im,mode,bank,targets,args.threshold,labels)
+        rows,patches,stats,times = frame(im,mode,bank,targets,args.threshold,labels,getattr(args,"margin",0.))
         state = snapshot(rows,getattr(args,'rules','basic13'))
         states.append(dict(image=name,**state))
         total.update(stats)
@@ -158,7 +158,7 @@ def run(args):
     for filename,obj in [('state',states),('recognition',report),('performance',timing)]:
         (out/(filename+'.json')).write_text(json.dumps(obj,indent=2),encoding='utf8')
     page = Path(__file__).with_name('recognition.html').read_text(encoding='utf8')
-    header = (f'{args.model}　·　{len(bank)} 个模板　·　阈值 {args.threshold}　·　'
+    header = (f'{args.model}　·　{len(bank)} 个模板　·　阈值 {args.threshold}　·　最小分差 {report["margin"]}　·　'
               f'{total["total"]} 个候选　·　拒识 {total["rejected"]}')
     if total['eligible']:
         header += f'　·　已知类首选正确 {total["correct"]}/{total["eligible"]}'
@@ -176,11 +176,14 @@ if __name__=='__main__':
     parser.add_argument('--adb-path')
     parser.add_argument('--rules',choices=sorted(PROFILES),default='basic13')
     parser.add_argument('--train',type=Path,default=Path('roboflow-v7.zip'))
-    parser.add_argument('--model',choices=[f'A{i}' for i in range(7)],default='A5')
+    parser.add_argument('--model',choices=[f'A{i}' for i in range(8)],default='A5')
+    parser.add_argument('--margin',type=float,default=0.)
     parser.add_argument('--threshold',type=float,default=.75)
     parser.add_argument('--output',type=Path,default=Path('output'))
     parser.add_argument('--labels',type=Path,default=Path('labels.json') if Path('labels.json').is_file() else None)
     args = parser.parse_args()
+    if not 0 <= args.margin <= 1 or (args.model == 'A6' and args.margin):
+        parser.error('margin must be in [0,1] and zero for A6')
     if not 0 <= args.threshold <= 1:
         parser.error('threshold must be in [0,1]')
     if bool(args.source)==args.android:

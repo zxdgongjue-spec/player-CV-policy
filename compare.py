@@ -14,7 +14,7 @@ from baseline import crops, features, NAMES, CODES
 from external_eval import align
 from player_cv import data_uri
 
-MODES = ['原始 RGB','去边与背景归一化','图案裁剪','梯度方向 HOG','四方向 RGB','四方向 RGB + HOG','融合 + 5 邻居投票']
+MODES = ['原始 RGB','去边与背景归一化','图案裁剪','梯度方向 HOG','四方向 RGB','四方向 RGB + HOG','融合 + 5 邻居投票','双裁剪 RGB + HOG']
 
 
 def unit(x):
@@ -56,6 +56,15 @@ def hog(a):
 
 
 def encode(im, mode, query=False):
+    if mode == 7:
+        base = encode(im,5,query)
+        if not query:
+            return base
+        # Alternative view for excess borders, leaving the full view available.
+        w,h = im.size
+        dx,dy = round(.05*w),round(.05*h)
+        inner = im.crop((dx,dy,w-dx,h-dy))
+        return np.concatenate([base, encode(inner,5,True)])
     if mode == 0:
         return features(im)[None,:]
     a = pattern(im,mode!=1)
@@ -69,13 +78,22 @@ def encode(im, mode, query=False):
     return np.stack([vector(np.rot90(a,k)) for k in range(4 if query and mode>=4 else 1)])
 
 
-def classify(images, mode, bank, targets, threshold):
+def classify(images, mode, bank, targets, threshold, margin=0.):
     decisions = []
     for start in range(0,len(images),64):
         batch = np.stack([encode(im,mode,True) for im in images[start:start+64]])
         scores = (batch.reshape(-1,bank.shape[1]) @ bank.T).reshape(len(batch),-1,len(bank)).max(1)
         for row in scores:
-            near = np.argsort(-row,kind='stable')[:5 if mode==6 else 1]
+            if mode != 6:
+                i = int(row.argmax())
+                label, best = targets[i], float(row[i])
+                weak = best <= 0 or best < threshold
+                if margin:
+                    rival = row[targets != label].max(initial=-1.)
+                    weak = weak or best-float(rival) < margin
+                decisions.append((str(label),best,bool(weak)))
+                continue
+            near = np.argsort(-row,kind='stable')[:5]
             votes = Counter(targets[i] for i in near)
             label = votes.most_common(1)[0][0]
             best = float(row[targets==label].max())

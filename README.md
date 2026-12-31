@@ -1,4 +1,4 @@
-# Player CV 0.6
+# Player CV 0.6.1
 
 离线定位麻将截图底部的可见牌面，包含副露和叠放牌组的可见列。算法根据亮度和列间隙切分，按截图宽度缩放阈值。暂不区分牌种、叠牌数量或牌局状态。深色牌面、遮挡和不同布局需要人工复核。
 
@@ -119,3 +119,17 @@ Get-Content .\output\state.json -Raw -Encoding UTF8
 rules.json 中 basic13 默认四组一对，允许七个不同对子和十三幺。basic16 五组一对。missing_suit 禁字牌、禁吃、和牌至多两门，允许七个不同对子。这些是结构预设，不含计番、起胡限制、财神、花牌、定缺过程或地方玩法结算。手工确认后调用 mahjong.evaluate(hand, melds, profile)，hand 包含摸牌，melds 为已确认的顺子、刻子或杠列表。待摸时计算能组成牌型的牌，不扣牌河可见张数。
 
 state.json 按图片记录未核实的候选手牌、摸牌、副露、外沿牌和四侧牌河。牌河按检测顺序，不能据此恢复出牌过程。analysis.status 为 review 时先检查 issues。没有手牌、张数错误、未知牌或未确认副露都会阻止自动判型。视觉分类仍只支持 28 种牌，其他牌可能被误认。
+
+## 0.6.1 无设备验证
+
+沿用本地 roboflow-v7.zip、labels.json、player-samples.zip。若尚未生成切片，先运行 python dataset.py .\player-samples.zip。然后执行
+
+```powershell
+python offline_check.py
+python recognize.py .\player-samples.zip --model A7 --margin 0.02 --output .\output\a7
+Start-Process .\output\a7\recognition.html
+```
+
+offline_check.py 在相同的 A5 训练模板上比较 A5、A7 和分差门槛，不使用手机。output/offline.json 按图片、区域和类别列出已知类首选准确率、接受比例和接受后的准确率。macro_accuracy 对有样本的每个已知牌种等权。other 单列未支持及不确定标签。报告用于开发调参，不是独立验收。
+
+A7 在 A5 全图四向匹配之外，对上下左右各缩进 5% 的牌面再做四向匹配，取最高分。仅对查询做双裁剪，增加计算量。--margin 要求最佳牌种和其他牌种最高分的差值达到门槛，默认 0，A6 投票不支持。模型默认仍为 A5。compare.py 追加 A7 供同源验证。分差和相似度均不是概率。
