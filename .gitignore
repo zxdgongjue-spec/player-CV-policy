@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+samples/
+output/
+*.webp
+*.jpg
+*.png
+*.zip
+review.html
+boxes.json
