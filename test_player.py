@@ -1,4 +1,6 @@
 import os
+from collections import Counter
+from zones import classify, normalized
 from pathlib import Path
 import unittest
 
@@ -8,6 +10,14 @@ from player_cv import detect, inputs
 
 
 class TestPlayer(unittest.TestCase):
+    def test_triplet_without_icon(self):
+        image = Image.new("RGB", (500, 400), "green")
+        small = [dict(axis="horizontal", box=(x, 230, x+30, 270))
+                 for x in (100, 130, 160)]
+        self.assertEqual([t["kind"] for t in classify(image, [], small)], ["river"]*3)
+        image.paste((240, 100, 20), (51, 230, 99, 270))
+        self.assertEqual([t["kind"] for t in classify(image, [], small)], ["prompt"]*3)
+
     def test_blank(self):
         for color in ("black", "white", "green"):
             self.assertEqual(detect(Image.new("RGB", (800, 450), color)), [])
@@ -38,6 +48,18 @@ class TestPlayer(unittest.TestCase):
                     self.assertEqual(len(boxes), count)
                     small = detect_table(image, boxes)
                     self.assertEqual(len(small), (26, 55, 40, 25)[n-224934])
+                    tiles = classify(image, boxes, small)
+                    expected = [
+                        dict(hand=4, draw=1, meld=9, river=26),
+                        dict(hand=10, meld=3, river=55),
+                        dict(edge=8, river=32),
+                        dict(hand=16, draw=1, river=8, edge=8, prompt=9),
+                    ][n-224934]
+                    self.assertEqual(Counter(t["kind"] for t in tiles), expected)
+                    rivers = Counter(t["side"] for t in tiles if t["kind"] == "river")
+                    self.assertEqual([rivers[k] for k in ("top","right","bottom","left")],
+                                     [[7,6,7,6],[13,15,14,13],[8,8,8,8],[0,0,0,8]][n-224934])
+                    self.assertEqual(normalized(image, tiles[0]).size, (64,88))
                     if n == 224936:
                         # Manually selected interior points in the original screenshot.
                         points = [(1180, 65), (210, 675)]

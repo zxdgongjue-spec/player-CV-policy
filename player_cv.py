@@ -1,5 +1,7 @@
 """Offline Mahjong tile segmentation and local HTML review."""
 from table_cv import detect_table
+from zones import LABELS, classify, normalized
+from collections import Counter
 import argparse
 import base64
 import html
@@ -55,9 +57,16 @@ def inputs(source):
                 yield path.name, path
 
 
+def data_uri(image):
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
 def run(source, output):
     results = {}
     table = {}
+    zones = {}
     page = ['<meta charset="utf-8"><title>Player CV</title>',
             '<style>body{background:#152531;color:white;margin:4%}svg{width:100%}</style>']
     for name, file in inputs(source):
@@ -65,30 +74,38 @@ def run(source, output):
             image = ImageOps.exif_transpose(raw).convert("RGB")
         boxes = results[name] = detect(image)
         small = table[name] = detect_table(image, boxes)
-        print(name, "bottom", len(boxes), "small", len(small))
+        tiles = classify(image, boxes, small)
+        counts = Counter(t["kind"] for t in tiles)
+        zones[name] = {"counts": counts, "tiles": tiles}
+        print(name, dict(counts))
         w, h = image.size
-        buf = io.BytesIO()
-        image.save(buf, "PNG")
-        data = base64.b64encode(buf.getvalue()).decode()
-        page.append(f'<h2>{html.escape(name)} · 红框 底部 {len(boxes)} · 青框 小牌候选 {len(small)}（可能包含操作提示）</h2>'
+        legend = "　".join(f'<span style="color:{color}">{label} {counts[key]}</span>'
+                          for key, (label, color) in LABELS.items())
+        page.append(f'<h2>{html.escape(name)}</h2><p>{legend}</p>'
                     f'<svg viewBox="0 0 {w} {h}"><image width="{w}" height="{h}" '
-                    f'href="data:image/png;base64,{data}"/>')
-        for i, (x, y, r, z) in enumerate(boxes, 1):
-            page.append(f'<rect x="{x}" y="{y}" width="{r-x}" height="{z-y}" '
-                        f'fill="none" stroke="#ff4081" stroke-width="3"/>'
-                        f'<text x="{x}" y="{y-4}" font-size="26" fill="yellow">{i}</text>')
-        for i, tile in enumerate(small, 1):
+                    f'href="{data_uri(image)}"/>')
+        groups = {}
+        for i, tile in enumerate(tiles, 1):
             x, y, r, z = tile["box"]
+            label, color = LABELS[tile["kind"]]
+            title = f'{i} {tile["side"]} {label}'
             page.append(f'<rect x="{x}" y="{y}" width="{r-x}" height="{z-y}" '
-                        f'fill="none" stroke="#00faff" stroke-width="3">'
-                        f'<title>{i} {tile["axis"]}</title></rect>')
-        page.append("</svg>")
+                        f'fill="transparent" stroke="{color}" stroke-width="3">'
+                        f'<title>{title}</title></rect>')
+            key = (tile["side"], label)
+            thumbnail = data_uri(normalized(image, tile))
+            groups.setdefault(key, []).append(f'<img title="{title}" src="{thumbnail}">')
+        page.append("</svg><details><summary>查看分区牌面 · 按屏幕位置旋转</summary>")
+        for (side, label), images in groups.items():
+            page.append(f'<p>{side} · {label} · {len(images)}</p>' + " ".join(images))
+        page.append("</details>")
     if not results:
         raise SystemExit("No images found. Provide a screenshot, directory or ZIP.")
     output.mkdir(parents=True, exist_ok=True)
     (output / "review.html").write_text("".join(page), encoding="utf-8")
     (output / "boxes.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     (output / "table.json").write_text(json.dumps(table, indent=2), encoding="utf-8")
+    (output / "zones.json").write_text(json.dumps(zones, indent=2), encoding="utf-8")
     return results
 
 
