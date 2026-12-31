@@ -1,4 +1,5 @@
 """Offline Mahjong tile segmentation and local HTML review."""
+from table_cv import detect_table
 import argparse
 import base64
 import html
@@ -56,30 +57,38 @@ def inputs(source):
 
 def run(source, output):
     results = {}
+    table = {}
     page = ['<meta charset="utf-8"><title>Player CV</title>',
             '<style>body{background:#152531;color:white;margin:4%}svg{width:100%}</style>']
     for name, file in inputs(source):
         with Image.open(file) as raw:
             image = ImageOps.exif_transpose(raw).convert("RGB")
         boxes = results[name] = detect(image)
-        print(name, len(boxes))
+        small = table[name] = detect_table(image, boxes)
+        print(name, "bottom", len(boxes), "small", len(small))
         w, h = image.size
         buf = io.BytesIO()
         image.save(buf, "PNG")
         data = base64.b64encode(buf.getvalue()).decode()
-        page.append(f'<h2>{html.escape(name)} · {len(boxes)} 张</h2>'
+        page.append(f'<h2>{html.escape(name)} · 红框 底部 {len(boxes)} · 青框 小牌候选 {len(small)}（可能包含操作提示）</h2>'
                     f'<svg viewBox="0 0 {w} {h}"><image width="{w}" height="{h}" '
                     f'href="data:image/png;base64,{data}"/>')
         for i, (x, y, r, z) in enumerate(boxes, 1):
             page.append(f'<rect x="{x}" y="{y}" width="{r-x}" height="{z-y}" '
                         f'fill="none" stroke="#ff4081" stroke-width="3"/>'
                         f'<text x="{x}" y="{y-4}" font-size="26" fill="yellow">{i}</text>')
+        for i, tile in enumerate(small, 1):
+            x, y, r, z = tile["box"]
+            page.append(f'<rect x="{x}" y="{y}" width="{r-x}" height="{z-y}" '
+                        f'fill="none" stroke="#00faff" stroke-width="3">'
+                        f'<title>{i} {tile["axis"]}</title></rect>')
         page.append("</svg>")
     if not results:
         raise SystemExit("No images found. Provide a screenshot, directory or ZIP.")
     output.mkdir(parents=True, exist_ok=True)
     (output / "review.html").write_text("".join(page), encoding="utf-8")
     (output / "boxes.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
+    (output / "table.json").write_text(json.dumps(table, indent=2), encoding="utf-8")
     return results
 
 
