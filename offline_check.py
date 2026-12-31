@@ -1,4 +1,4 @@
-"""Compare A5 and A7 on identical labeled crops without a device."""
+"""Compare A5, A7 and A8 on identical labeled crops without a device."""
 import argparse
 from collections import Counter
 import json
@@ -50,6 +50,15 @@ def run(args):
     for mode,margin in [(5,0.),(7,0.),(7,.02),(7,.04)]:
         key = f'A{mode} margin={margin}'
         preds = classify(images,mode,bank,targets,.75,margin)
+        m = metrics(records,preds,supported)
+        report['runs'][key] = m
+        print(key,dict(m['summary']),dict(m['other']), 'macro',round(m['macro_accuracy'],4))
+    bank8,targets8 = templates(args.train,8,args.output)
+    if targets.tolist() != targets8.tolist():
+        raise ValueError('Template order mismatch')
+    for threshold,margin in [(.75,.02),(.82,.01)]:
+        key = f'A8 threshold={threshold} margin={margin}'
+        preds = classify(images,8,bank8,targets8,threshold,margin)
         m = metrics(records,preds,supported)
         report['runs'][key] = m
         print(key,dict(m['summary']),dict(m['other']), 'macro',round(m['macro_accuracy'],4))

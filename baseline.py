@@ -24,7 +24,7 @@ def features(im):
     return (signal/max(np.linalg.norm(signal),1)).ravel().astype(np.float32)
 
 
-def crops(z,split,stats, transform=features):
+def annotated_frames(z,split,stats):
     seen = set()
     for path in sorted(z.namelist()):
         p = PurePosixPath(path)
@@ -40,6 +40,7 @@ def crops(z,split,stats, transform=features):
             im = raw.convert('RGB')
         w,h = im.size
         label = str(p.parent.parent/'labels'/p.with_suffix('.txt').name)
+        annotations = []
         for line in z.read(label).decode('utf-8-sig').splitlines():
             cat,*values = line.split()
             if int(cat) not in CODES:
@@ -50,7 +51,14 @@ def crops(z,split,stats, transform=features):
             a,t,r,u = coords
             if not (0<=a<r<=w and 0<=t<u<=h):
                 raise ValueError(label)
-            yield transform(im.crop(coords)), CODES[int(cat)]
+            annotations.append((coords,CODES[int(cat)]))
+        yield path, im, annotations
+
+
+def crops(z,split,stats, transform=features):
+    for _,im,annotations in annotated_frames(z,split,stats):
+        for coords,code in annotations:
+            yield transform(im.crop(coords)),code
 
 
 def predict(query,bank,labels):

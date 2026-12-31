@@ -9,12 +9,13 @@ from zipfile import ZipFile
 import re
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
+from scipy.ndimage import gaussian_filter
 from baseline import crops, features, NAMES, CODES
 from external_eval import align
 from player_cv import data_uri
 
-MODES = ['原始 RGB','去边与背景归一化','图案裁剪','梯度方向 HOG','四方向 RGB','四方向 RGB + HOG','融合 + 5 邻居投票','双裁剪 RGB + HOG']
+MODES = ['原始 RGB','去边与背景归一化','图案裁剪','梯度方向 HOG','四方向 RGB','四方向 RGB + HOG','融合 + 5 邻居投票','双裁剪 RGB + HOG','牌面定位与等比例特征融合']
 
 
 def unit(x):
@@ -55,7 +56,73 @@ def hog(a):
     return unit(h/(np.linalg.norm(h,axis=1,keepdims=True)+100)).ravel()
 
 
+def face_crop(im):
+    """Remove colored felt, padding and the lower lip of tall stacked tiles."""
+    a = np.asarray(im.convert("RGB"))
+    face = (a.min(2)>130) & (np.ptp(a,axis=2)<45)
+    rows = np.flatnonzero(face.mean(1)>.13)
+    if len(rows)<im.height*.30:
+        return im
+    top,end = rows[0],rows[-1]+1
+    cols = np.flatnonzero(face[top:end].mean(0)>.24)
+    if len(cols)<im.width*.30:
+        return im
+    left,right = cols[0],cols[-1]+1
+    return im.crop((left,top,right,min(end,top+round((right-left)*1.45))))
+
+
+def silhouette(face):
+    # Preserve the glyph aspect ratio to distinguish circles from narrow sticks.
+    a = np.asarray(face.convert("RGB"),dtype="f")
+    h,w = a.shape[:2]
+    dx,dy = round(w*.07),round(h*.07)
+    a = a[dy:h-dy,dx:w-dx]
+    ink = np.maximum(np.percentile(a,92,axis=(0,1))-a-22,0)
+    strength = ink.max(2)
+    y,x = np.where(strength > .32*max(1,np.percentile(strength,95)))
+    if len(x)<4:
+        return np.zeros((24,24,3),"f")
+    top,bottom = np.percentile(y,[1,99]).round().astype(int)
+    left,right = np.percentile(x,[1,99]).round().astype(int)
+    patch = Image.fromarray(ink[top:bottom+1,left:right+1].astype("uint8"))
+    padded = ImageOps.pad(patch,(24,24),method=Image.Resampling.BILINEAR)
+    return unit(gaussian_filter(np.asarray(padded,dtype="f"),(1,1,0)))
+
+
+def fusion_views(im, query):
+    # Compute gradients once per crop. Each quarter turn shifts unsigned
+    # gradient bins by four and rotates the spatial grid.
+    def rotations(patch):
+        a = pattern(patch,True)
+        h = hog(a).reshape(4,4,8)
+        for k in range(4 if query else 1):
+            grad = np.roll(np.rot90(h,k),4*k,axis=2)
+            yield unit(np.r_[unit(np.rot90(a,k)).ravel(),grad.ravel()*.75])
+    face = face_crop(im)
+    glyph = silhouette(face)
+    views = list(rotations(im))
+    if query:
+        w,h = face.size
+        dx,dy = round(.05*w),round(.05*h)
+        views.extend(rotations(face.crop((dx,dy,w-dx,h-dy))))
+    return np.stack([np.concatenate((v,np.rot90(glyph,i%4).ravel()))
+                     for i,v in enumerate(views)])
+
+
+def fusion_scores(images,bank,targets):
+    # Two branches may find different examples of the same class.
+    classes = np.unique(targets)
+    split = 24*24*3+128
+    q = np.stack([fusion_views(im,True) for im in images])
+    def branch(v,b):
+        score = (v.reshape(-1,b.shape[1]) @ b.T).reshape(len(q),-1,len(b)).max(1)
+        return np.stack([score[:,targets==c].max(1) for c in classes],axis=1)
+    return classes, .75*branch(q[:,:,:split],bank[:,:split]) + .25*branch(q[:,:4,split:],bank[:,split:])
+
+
 def encode(im, mode, query=False):
+    if mode == 8:
+        return fusion_views(im,query)
     if mode == 7:
         base = encode(im,5,query)
         if not query:
@@ -81,6 +148,14 @@ def encode(im, mode, query=False):
 def classify(images, mode, bank, targets, threshold, margin=0.):
     decisions = []
     for start in range(0,len(images),64):
+        if mode == 8:
+            classes, scores = fusion_scores(images[start:start+64],bank,targets)
+            for row in scores:
+                i = int(row.argmax())
+                best = float(row[i])
+                rival = float(np.partition(row,-2)[-2]) if len(row)>1 else -1.
+                decisions.append((str(classes[i]),best,best<=0 or best<threshold or best-rival<margin))
+            continue
         batch = np.stack([encode(im,mode,True) for im in images[start:start+64]])
         scores = (batch.reshape(-1,bank.shape[1]) @ bank.T).reshape(len(batch),-1,len(bank)).max(1)
         for row in scores:

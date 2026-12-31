@@ -1,6 +1,6 @@
-# Player CV 0.6.1
+# Player CV 0.6.2
 
-离线定位麻将截图底部的可见牌面，包含副露和叠放牌组的可见列。算法根据亮度和列间隙切分，按截图宽度缩放阈值。暂不区分牌种、叠牌数量或牌局状态。深色牌面、遮挡和不同布局需要人工复核。
+离线定位麻将截图中的手牌、副露候选和桌面明牌，用模板识别 28 种牌面，并按可配置规则检查已确认的手牌。叠牌数量、遮挡和新布局需要人工复核。
 
 ## Windows PowerShell
 
@@ -133,3 +133,25 @@ Start-Process .\output\a7\recognition.html
 offline_check.py 在相同的 A5 训练模板上比较 A5、A7 和分差门槛，不使用手机。output/offline.json 按图片、区域和类别列出已知类首选准确率、接受比例和接受后的准确率。macro_accuracy 对有样本的每个已知牌种等权。other 单列未支持及不确定标签。报告用于开发调参，不是独立验收。
 
 A7 在 A5 全图四向匹配之外，对上下左右各缩进 5% 的牌面再做四向匹配，取最高分。仅对查询做双裁剪，增加计算量。--margin 要求最佳牌种和其他牌种最高分的差值达到门槛，默认 0，A6 投票不支持。模型默认仍为 A5。compare.py 追加 A7 供同源验证。分差和相似度均不是概率。
+
+## 0.6.2 整图定位与多特征识别 A8
+
+使用已有的三个本地文件 player-samples.zip、labels.json、roboflow-v7.zip。Windows PowerShell 可直接运行，无需设备或新增依赖。旧版命令继续默认使用 A5。下面显式选择 A8，阈值是开发阶段的建议值。
+
+```powershell
+$env:PLAYER_SAMPLES = ".\player-samples.zip"
+python -m unittest -v
+python dataset.py .\player-samples.zip
+python offline_check.py --output .\output\a8
+python recognize.py .\player-samples.zip --model A8 --threshold 0.82 --margin 0.01 --output .\output\a8
+Start-Process .\output\a8\recognition.html
+python robustness.py .\player-samples.zip --output .\output\a8
+python eval_screen.py .\roboflow-v7.zip --split valid --output .\output\a8
+```
+
+- A8 对宽度 480 至 1279 像素的横屏图先放大，对偏暗横屏图补偿亮度，输出框映射回原图。若清晰亮边、重复尺寸和候选数量均足够，按独立连通区域切牌，再以较低亮度阈值补齐相近尺寸的牌。证据不足时沿用原切分。新布局仍可能漏牌，尤其是遮挡和叠牌。
+- 分类时保留原裁剪并增加去桌布、去阴影后的裁剪，四向比较颜色与梯度方向直方图，同时比较等比例图案。按牌种融合两路最佳分数，权重分别为 0.75 和 0.25。最高分低于 threshold 或前两种牌分差小于 margin 时标为未知。模板由 train 生成，评估标签只用于打分。不同模式首次运行会生成独立缓存。
+- offline.json 用同一批牌块比较分类。recognition.html 逐框显示结果，适合人工复核。recognition.json 的 eligible 仅包括已对齐的已知牌，检测漏框不会计入该分母。
+- robustness.json 将原图的标注位置映射到缩放、JPEG 压缩、变暗和模糊后的整图。原标注只覆盖已审核候选，不能推断整幅图的真实召回率。扰动版本不能作为新增独立样本。
+- screen-valid.json 从 Roboflow v7 的 valid 原始截图评估。要复现 test 结果可将 --split valid 换为 --split test。只使用 28 种牌面的标注，排除按钮等类别。先运行整图识别，再按标注框裁剪并单独分类。已查看过的 test 分数用于回归，继续调参应优先使用 valid，最终验收请保留新牌局。
+- 两种整图测试都按交并比从高到低一对一匹配，最低为 0.5。paired/reference 为位置匹配率。correct/eligible 是已知牌中定位正确且首选正确的比例，包含被拒识的首选，漏框算错。accepted_correct/eligible 进一步要求未被拒识。accepted 只数匹配到已知标签且未拒识的框，other_accepted 和 unpaired_accepted 分别记录其余标签及未匹配框中未拒识的数量。oracle_correct/eligible 衡量直接提供标注框时的分类能力。

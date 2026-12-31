@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image, ImageOps
 from baseline import NAMES, crops
 from compare import classify as predict, encode
+from screen import prepare, source_box, refine
 from dataset import digest
 from mahjong import PROFILES, snapshot
 from external_eval import align
@@ -52,14 +53,21 @@ def templates(path, mode, output):
 
 def frame(im, mode, bank, targets, threshold, labels, margin=0.):
     start = perf_counter()
+    source = im
+    if mode == 8:
+        im = prepare(source)
     bottom = detect(im)
-    tiles = classify(im,bottom,detect_table(im,bottom))
+    small = detect_table(im,bottom)
+    if mode == 8:
+        bottom,small = refine(im,bottom,small)
+    tiles = classify(im,bottom,small)
     rows, patches = [], []
-    key = digest(im)[:20]
+    key = digest(source)[:20]
     for tile in tiles:
         if tile['kind']=='prompt':
             continue
         crop = normalized(im,tile)
+        tile = dict(tile,box=source_box(tile["box"],im,source))
         uid = key+'-'+'-'.join(map(str,tile['box']))+'-'+digest(crop)[:12]
         rows.append(dict(id=uid,**tile))
         patches.append(crop)
@@ -176,7 +184,7 @@ if __name__=='__main__':
     parser.add_argument('--adb-path')
     parser.add_argument('--rules',choices=sorted(PROFILES),default='basic13')
     parser.add_argument('--train',type=Path,default=Path('roboflow-v7.zip'))
-    parser.add_argument('--model',choices=[f'A{i}' for i in range(8)],default='A5')
+    parser.add_argument('--model',choices=[f'A{i}' for i in range(9)],default='A5')
     parser.add_argument('--margin',type=float,default=0.)
     parser.add_argument('--threshold',type=float,default=.75)
     parser.add_argument('--output',type=Path,default=Path('output'))
