@@ -135,7 +135,7 @@ def run(args):
     report['crop_run'] = run_id
     for folder in ['errors','unknown']:
         directory = out/folder/run_id
-        directory.mkdir(exist_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
     for index,(name,file) in enumerate(inputs(args.source),1):
         with Image.open(file) as raw:
             im = ImageOps.exif_transpose(raw).convert('RGB')

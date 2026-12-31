@@ -1,11 +1,29 @@
 import unittest
+import json
+from argparse import Namespace
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from PIL import Image
 import numpy as np
-from recognize import frame, chinese
+from recognize import frame, chinese, run
 
 
 class RecognitionTest(unittest.TestCase):
+    def test_clean_output(self):
+        with TemporaryDirectory() as tmp:
+            src = Path(tmp)/'blank.png'
+            Image.new('RGB', (512, 300), 'green').save(src)
+            out = Path(tmp)/'new'/'output'
+            args = Namespace(source=src, output=out, train=None, model='A5',
+                             threshold=.75, labels=None)
+            with patch('recognize.templates', return_value=([], [])):
+                run(args)
+            report = json.loads((out/'recognition.json').read_text(encoding='utf8'))
+            for folder in ('errors', 'unknown'):
+                self.assertTrue((out/folder/report['crop_run']).is_dir())
+            self.assertTrue((out/'recognition.html').is_file())
+
     def test_names(self):
         self.assertEqual([chinese(v) for v in ('1m','8p','3s','5z','unknown')],
                          ['一万','八筒','三条','红中','未知'])
