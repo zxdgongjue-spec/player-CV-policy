@@ -1,4 +1,4 @@
-# Player CV 0.5.1
+# Player CV 0.5.2
 
 离线定位麻将截图底部的可见牌面，包含副露和叠放牌组的可见列。算法根据亮度和列间隙切分，按截图宽度缩放阈值。暂不区分牌种、叠牌数量或牌局状态。深色牌面、遮挡和不同布局需要人工复核。
 
@@ -72,3 +72,18 @@ python external_eval.py .\labels.json
 ```
 
 默认用 valid，输出 output/baseline/templates.npz 和 valid.json。冻结模型后才用 --split test。第二条命令读取 dataset.py 生成的清单与切片，仅统计已知且模板库支持的标签。匹配使用原图标识和坐标，fallback 是裁剪哈希变化的数量，出现重复位置时报错。该兼容逻辑只用于 external_eval.py。手工标注与训练来源保持独立。此处衡量给定框的分类效果，不能代表整屏检测效果。
+
+## 0.5.2 CPU 对照实验
+
+保留 0.5.1 的基线和输出。使用 dataset.py 生成的 output/dataset/manifest.json 和对应切片。将人工标注 labels.json 放在项目根目录。
+
+```powershell
+python compare.py .\roboflow-v7.zip .\labels.json
+Start-Process .\output\compare\report.html
+```
+
+默认使用 valid 和外部手工标签。--split test 用于冻结参数后复测。--output 可另存，--manifest 可选其他清单。metrics.json 包含拒识前混淆矩阵、各图成绩与错误清单。报告包含私人切片，只保存在本地。
+
+A0 为原始 RGB。A1 去黑边和背景。A2 在 A1 上按图案边界裁剪。A3 使用 A2 图案的梯度方向直方图。A4 对 A2 做四方向匹配。A5 融合 A4 与梯度特征。A6 使用 A5 的五近邻投票，每个模板只保留最佳角度，票数相同取最近者。多方向匹配可能混淆部分牌种。
+
+--threshold 默认 0.75，低于阈值或零相似度时拒识。各特征分布不同，阈值未经校准。原始准确率为全部可评估样本的首选正确率，coverage 为接受比例，accepted_accuracy 只统计接受样本。不支持的牌种、未知牌、误框和未匹配标注不参与。毫秒数为单次批量运行的每张平均墙钟时间，包含特征与分类，不含读图、检测和模板创建。不要将同一开发集上的方案选择成绩视为独立验收结果。
