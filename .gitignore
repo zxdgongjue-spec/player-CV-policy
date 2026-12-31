@@ -9,3 +9,5 @@ output/
 *.zip
 review.html
 boxes.json
+labels*.json
+truth*.json

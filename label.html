@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><title>Player · 牌面标注</title>
+<style>
+body{margin:auto;max-width:1200px;background:#101d29;color:#ecf5fa;font:16px system-ui}
+header{position:sticky;top:0;background:#101d29;padding:12px;box-shadow:0 4px 12px #101d29}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:10px;padding:12px}
+article{background:#203447;text-align:center;padding:14px;border-radius:10px}
+small{display:block;color:#bbd0df;margin:8px 0;overflow-wrap:anywhere}
+button,select{font:inherit;padding:7px;background:#dcfaf1;color:#13433d;border:none;border-radius:5px}
+.done{box-shadow:inset 0 0 0 2px #38ddaf}input{max-width:180px}
+</style>
+<header><b>Player CV　牌面标注</b>　<span id="status"></span>　
+<button id="save">导出标注 JSON</button>　恢复标注 <input id="load" type="file" accept=".json">
+<p>关闭页面前请导出。切分有误选“误框”，无法辨认选“不确定”。分区为算法候选。</p></header>
+<main></main><script>
+const cards=/*CARDS*/;
+const options=[['','待标注'],['reject','误框'],['unknown','不确定']];
+for(const [code,suit] of [['m','万'],['p','筒'],['s','条']]){
+ for(let n=1;n<=9;n++) options.push([n+code,n+suit])
+}
+Array.from('东南西北中发白').forEach((v,i)=>options.push([(i+1)+'z',v]));
+const labels={}, controls=new Map();
+function update(){document.querySelector('#status').textContent=Object.keys(labels).length+' / '+cards.length}
+for(const c of cards){
+ const el=document.createElement('article'), img=new Image(), title=document.createElement('small'), sel=document.createElement('select');
+ img.src=c.src; title.textContent=c.info;
+ for(const [v,t] of options)sel.add(new Option(t,v));
+ sel.onchange=()=>{if(sel.value)labels[c.id]=sel.value;else delete labels[c.id];el.classList.toggle('done',!!sel.value);update()};
+ el.append(img,title,sel); document.querySelector('main').append(el);controls.set(c.id,sel)
+}
+update();
+document.querySelector('#save').onclick=()=>{
+ const a=document.createElement('a');a.download='labels.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(labels,null,2)],{type:'application/json'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+};
+document.querySelector('#load').onchange=async e=>{
+ try{
+ const data=JSON.parse(await e.target.files[0].text());let count=0;
+ for(const [id,v] of Object.entries(data)){
+ const sel=controls.get(id);if(sel&&options.some(([key])=>key===v)){sel.value=v;sel.onchange();count++}
+ }alert('已匹配 '+count+' 条标注')
+ }catch{alert('请选择导出的 JSON 文件')}
+};
+</script>
