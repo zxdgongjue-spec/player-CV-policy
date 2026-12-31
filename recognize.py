@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 from baseline import NAMES, crops
 from compare import classify as predict, encode
 from dataset import digest
+from mahjong import PROFILES, snapshot
 from external_eval import align
 from player_cv import inputs, detect, detect_table, data_uri
 from zones import classify, normalized, LABELS
@@ -122,6 +123,9 @@ def panel(name, im, rows, patches, stats, output, index, run_id):
 def run(args):
     out = args.output
     out.mkdir(parents=True,exist_ok=True)
+    if getattr(args,'android',False):
+        from android_capture import capture
+        args.source = capture(out/'android.png',args.serial,args.adb_path)
     mode = int(args.model[1])
     labels = json.loads(args.labels.read_text(encoding='utf-8-sig')) if args.labels else {}
     start = perf_counter()
@@ -130,6 +134,7 @@ def run(args):
     report = dict(model=args.model,threshold=args.threshold,templates=len(bank),images=[])
     total = Counter()
     panels = []
+    states = []
     from datetime import datetime
     run_id = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
     report['crop_run'] = run_id
@@ -140,6 +145,8 @@ def run(args):
         with Image.open(file) as raw:
             im = ImageOps.exif_transpose(raw).convert('RGB')
         rows,patches,stats,times = frame(im,mode,bank,targets,args.threshold,labels)
+        state = snapshot(rows,getattr(args,'rules','basic13'))
+        states.append(dict(image=name,**state))
         total.update(stats)
         report['images'].append(dict(name=name,stats=stats,tiles=rows))
         timing['frames'].append(dict(name=name,**times))
@@ -148,7 +155,7 @@ def run(args):
     if not panels:
         raise ValueError('No screenshots found')
     report['summary'] = total
-    for filename,obj in [('recognition',report),('performance',timing)]:
+    for filename,obj in [('state',states),('recognition',report),('performance',timing)]:
         (out/(filename+'.json')).write_text(json.dumps(obj,indent=2),encoding='utf8')
     page = Path(__file__).with_name('recognition.html').read_text(encoding='utf8')
     header = (f'{args.model}　·　{len(bank)} 个模板　·　阈值 {args.threshold}　·　'
@@ -163,7 +170,11 @@ def run(args):
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('source',type=Path)
+    parser.add_argument('source',type=Path,nargs='?')
+    parser.add_argument('--android',action='store_true')
+    parser.add_argument('--serial')
+    parser.add_argument('--adb-path')
+    parser.add_argument('--rules',choices=sorted(PROFILES),default='basic13')
     parser.add_argument('--train',type=Path,default=Path('roboflow-v7.zip'))
     parser.add_argument('--model',choices=[f'A{i}' for i in range(7)],default='A5')
     parser.add_argument('--threshold',type=float,default=.75)
@@ -172,4 +183,9 @@ if __name__=='__main__':
     args = parser.parse_args()
     if not 0 <= args.threshold <= 1:
         parser.error('threshold must be in [0,1]')
-    run(args)
+    if bool(args.source)==args.android:
+        parser.error('Choose one screenshot source or --android')
+    try:
+        run(args)
+    except (OSError, ValueError, RuntimeError) as exc:
+        parser.error(str(exc))

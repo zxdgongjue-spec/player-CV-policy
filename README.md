@@ -1,4 +1,4 @@
-# Player CV 0.5.3
+# Player CV 0.6
 
 离线定位麻将截图底部的可见牌面，包含副露和叠放牌组的可见列。算法根据亮度和列间隙切分，按截图宽度缩放阈值。暂不区分牌种、叠牌数量或牌局状态。深色牌面、遮挡和不同布局需要人工复核。
 
@@ -100,3 +100,22 @@ Start-Process .\output\recognition.html
 可用 --train 指定训练 ZIP，--labels 指定人工标注，--output 指定结果目录，--threshold 指定拒识阈值（默认 0.75）。存在 labels.json 时自动复核，不影响分类。未标注截图也可直接识别。HTML 包含完整图像，请勿公开。黄框为拒识，紫框为已接受但标签不支持或不确定的候选，红框为已知类误判。点击筛选按钮只过滤切片。
 
 recognition.json 保留框、候选区域、原始预测 raw、拒识后的 code、相似度和可选真值。summary.correct / eligible 为可匹配且类别受支持的切片首选准确率，不衡量漏检。errors 和 unknown 按 crop_run 子目录保存首选误判、低分切片，两者可能重叠。performance.json 记录模板准备、每图检测与归一化、分类的毫秒数，不含读图、标注比对或输出耗时。默认覆盖报告和 JSON，历史切片目录保留。支持 27 种数牌和红中，其他牌即使得分高也可能误判。
+
+## 0.6 Android 单帧与规则配置
+
+本阶段在电脑运行 Python，Android 真机或模拟器提供横屏画面。没有 APK，不发送触摸操作。需要设备提供已授权的 ADB 和可用的 screencap。未验证其他系统接口。只在自己的可信电脑上授权，截图保存在本地 output/android.png，注意通知等隐私内容。
+
+安装 Android SDK Platform-Tools，开启手机 USB 调试并确认授权，或启动允许 ADB 调试的模拟器。可在 PATH 中放置 adb，或把 --adb-path 指向 adb.exe。以下命令在项目根目录执行，沿用 0.5.3 的训练包。
+
+```powershell
+python android_capture.py
+python recognize.py --android --rules basic13
+Start-Process .\output\recognition.html
+Get-Content .\output\state.json -Raw -Encoding UTF8
+```
+
+多设备时按实际序列号添加 --serial emulator-5554。也可用 python recognize.py .\game.png --rules basic16 复测。截图失败时不要把旧输出当作新结果。
+
+rules.json 中 basic13 默认四组一对，允许七个不同对子和十三幺。basic16 五组一对。missing_suit 禁字牌、禁吃、和牌至多两门，允许七个不同对子。这些是结构预设，不含计番、起胡限制、财神、花牌、定缺过程或地方玩法结算。手工确认后调用 mahjong.evaluate(hand, melds, profile)，hand 包含摸牌，melds 为已确认的顺子、刻子或杠列表。待摸时计算能组成牌型的牌，不扣牌河可见张数。
+
+state.json 按图片记录未核实的候选手牌、摸牌、副露、外沿牌和四侧牌河。牌河按检测顺序，不能据此恢复出牌过程。analysis.status 为 review 时先检查 issues。没有手牌、张数错误、未知牌或未确认副露都会阻止自动判型。视觉分类仍只支持 28 种牌，其他牌可能被误认。

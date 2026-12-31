@@ -1,0 +1,5 @@
+{
+  "basic13": {"groups": 4, "honors": true, "seven_pairs": true, "orphans": true, "max_suits": 3, "chi": true},
+  "basic16": {"groups": 5, "honors": true, "seven_pairs": false, "orphans": false, "max_suits": 3, "chi": true},
+  "missing_suit": {"groups": 4, "honors": false, "seven_pairs": true, "orphans": false, "max_suits": 2, "chi": false}
+}
