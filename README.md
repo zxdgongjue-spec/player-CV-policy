@@ -1,4 +1,4 @@
-# Player CV 0.5.2
+# Player CV 0.5.3
 
 离线定位麻将截图底部的可见牌面，包含副露和叠放牌组的可见列。算法根据亮度和列间隙切分，按截图宽度缩放阈值。暂不区分牌种、叠牌数量或牌局状态。深色牌面、遮挡和不同布局需要人工复核。
 
@@ -87,3 +87,16 @@ Start-Process .\output\compare\report.html
 A0 为原始 RGB。A1 去黑边和背景。A2 在 A1 上按图案边界裁剪。A3 使用 A2 图案的梯度方向直方图。A4 对 A2 做四方向匹配。A5 融合 A4 与梯度特征。A6 使用 A5 的五近邻投票，每个模板只保留最佳角度，票数相同取最近者。多方向匹配可能混淆部分牌种。
 
 --threshold 默认 0.75，低于阈值或零相似度时拒识。各特征分布不同，阈值未经校准。原始准确率为全部可评估样本的首选正确率，coverage 为接受比例，accepted_accuracy 只统计接受样本。不支持的牌种、未知牌、误框和未匹配标注不参与。毫秒数为单次批量运行的每张平均墙钟时间，包含特征与分类，不含读图、检测和模板创建。不要将同一开发集上的方案选择成绩视为独立验收结果。
+
+## 0.5.3 整图识别
+
+在项目根目录放置原始 roboflow-v7.zip。直接输入 JPG、PNG、WebP、图片目录或本地可信 ZIP，无需先运行 dataset.py。默认 A5，可选 A0 至 A6。首次从 train 建模板，后续使用 output 下的缓存。更换数据或修改特征后可以删除对应 bank-A5.npz 强制重建。
+
+```powershell
+python recognize.py .\player-samples.zip --model A5
+Start-Process .\output\recognition.html
+```
+
+可用 --train 指定训练 ZIP，--labels 指定人工标注，--output 指定结果目录，--threshold 指定拒识阈值（默认 0.75）。存在 labels.json 时自动复核，不影响分类。未标注截图也可直接识别。HTML 包含完整图像，请勿公开。黄框为拒识，紫框为已接受但标签不支持或不确定的候选，红框为已知类误判。点击筛选按钮只过滤切片。
+
+recognition.json 保留框、候选区域、原始预测 raw、拒识后的 code、相似度和可选真值。summary.correct / eligible 为可匹配且类别受支持的切片首选准确率，不衡量漏检。errors 和 unknown 按 crop_run 子目录保存首选误判、低分切片，两者可能重叠。performance.json 记录模板准备、每图检测与归一化、分类的毫秒数，不含读图、标注比对或输出耗时。默认覆盖报告和 JSON，历史切片目录保留。支持 27 种数牌和红中，其他牌即使得分高也可能误判。

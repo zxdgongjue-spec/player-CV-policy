@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Player CV · 整图复核</title>
+<style>
+body{margin:auto;padding:2%;max-width:1320px;background:#0c1924;color:#d7e9f6;font:16px/1.6 system-ui}
+h1,h2{color:white}h2{margin-top:2em}svg{width:100%}nav{background:#142d3e;padding:12px;position:sticky;top:0}
+section{display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:8px}
+article{padding:10px;background:#193243;font-size:13px;border-top:3px solid;border-radius:6px}
+img{float:left;margin-right:10px}strong{font-size:17px}button{cursor:pointer;padding:6px 12px;border:none;border-radius:4px;margin:2px}
+button.active{background:#49f6da}body.error .tile:not(.error),body.reject .tile:not(.reject),body.review .tile:not(.review),body.other .tile:not(.other){display:none}
+</style>
+<h1>Player CV　/　整图复核</h1><b><!--summary--></b>
+<p>青框为已接受的预测，红框为已知类误判，黄框为拒识。紫框为已接受但标签不在评估范围内的牌。青框也可能没有人工标注。分数为模板相似度，非概率。只计算有已知牌种标注的切片，包含被拒识的首选结果。</p>
+<nav>筛选切片　
+<button class="active" data-mode="">全部</button><button data-mode="error">首选误判</button>
+<button data-mode="reject">低分拒识</button><button data-mode="other">未支持或不确定</button><button data-mode="review">未计分但已接受</button></nav>
+<script>
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+ document.body.className=b.dataset.mode;
+ document.querySelectorAll('button').forEach(t=>t.classList.toggle('active',t===b));
+});
+</script>
