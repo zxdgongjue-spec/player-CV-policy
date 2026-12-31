@@ -1,4 +1,4 @@
-# Player CV 0.4
+# Player CV 0.5.1
 
 离线定位麻将截图底部的可见牌面，包含副露和叠放牌组的可见列。算法根据亮度和列间隙切分，按截图宽度缩放阈值。暂不区分牌种、叠牌数量或牌局状态。深色牌面、遮挡和不同布局需要人工复核。
 
@@ -61,3 +61,14 @@ python dataset.py .\output\zones.json --truth .\truth.json
 按 IoU 从高到低贪心一对一匹配，阈值 0.5。输出总体检测精确率、召回率和 TP/FP/FN。分母为零时为 null。此处不评估牌种或区域分类。
 
 外部 YOLO 检测包可用 `python audit_yolo.py .\external.zip` 核查。要求 train、valid 或 test 下有 images 和 labels。输出原始 YAML 文本、各集合图片数、逐类框数、标签缺失或空文件、格式或边界异常行及跨集合完全相同的图片数。不识别近重复、分割多边形或类别语义，请结合样图复核。默认不导入或训练。
+
+## 0.5.1 CPU 模板基线
+
+仅用于原始 Roboflow 4-m6w2y v7 单卷 ZIP。使用 NumPy、Pillow，无需 GPU。每个训练源文件名前缀选取首个版本，排除 UI 和倍数标志。仅覆盖万筒条及红中。按给定框缩放至 16×20，以 RGB 相对亮背景的差值做归一化最近邻匹配。相似度未校准。audit_yolo.py 将多边形单列，classes 统计矩形框。
+
+```powershell
+python baseline.py .\roboflow-v7.zip
+python external_eval.py .\labels.json
+```
+
+默认用 valid，输出 output/baseline/templates.npz 和 valid.json。冻结模型后才用 --split test。第二条命令读取 dataset.py 生成的清单与切片，仅统计已知且模板库支持的标签。匹配使用原图标识和坐标，fallback 是裁剪哈希变化的数量，出现重复位置时报错。该兼容逻辑只用于 external_eval.py。手工标注与训练来源保持独立。此处衡量给定框的分类效果，不能代表整屏检测效果。

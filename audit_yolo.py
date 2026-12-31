@@ -23,7 +23,7 @@ def audit(source):
                 continue
             split = path.parent.parent.name
             stats = splits.setdefault(split, dict(images=0, missing=0, empty=0,
-                                                  invalid=0, classes=Counter()))
+                                                  invalid=0, polygons=Counter(), classes=Counter()))
             stats["images"] += 1
             with Image.open(BytesIO(archive.read(name))) as im:
                 seen[digest(im.convert("RGB"))].add(split)
@@ -36,6 +36,11 @@ def audit(source):
             for line in lines:
                 try:
                     cat, *values = line.split()
+                    if len(values) >= 6 and len(values)%2 == 0 and int(cat)>=0:
+                        if not all(0 <= float(v) <= 1 for v in values):
+                            raise ValueError
+                        stats["polygons"][int(cat)] += 1
+                        continue
                     x,y,w,h = map(float,values)
                     idx = int(cat)
                     if not (idx >= 0 and 0 < w <= 1 and 0 < h <= 1 and
